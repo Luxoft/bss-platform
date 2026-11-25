@@ -1,15 +1,17 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
         <PackageId>Luxoft.Bss.Platform.Events</PackageId>
     </PropertyGroup>
     <ItemGroup>
         <ProjectReference Include="..\Bss.Platform.Events.Abstractions\Bss.Platform.Events.Abstractions.csproj"/>
         <ProjectReference Include="..\Bss.Platform.Mediation.Abstractions\Bss.Platform.Mediation.Abstractions.csproj"/>
+        <ProjectReference Include="..\Bss.Platform.RabbitMq.Schemas\Bss.Platform.RabbitMq.Schemas.csproj" />
     </ItemGroup>
     <ItemGroup>
         <PackageReference Include="DotNetCore.CAP.Dashboard"/>
         <PackageReference Include="DotNetCore.CAP.RabbitMQ"/>
         <PackageReference Include="DotNetCore.CAP.SqlServer"/>
+        <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions"/>
         <PackageReference Include="Savorboard.CAP.InMemoryMessageQueue"/>
     </ItemGroup>
 </Project>

@@ -290,9 +290,11 @@ services.AddPlatformIntegrationEvents<MyProcessor, IOwnEvent>(typeof(IOwnEvent).
 
 Implement `IIntegrationEventProcessor<IOwnEvent>` with your own base type, without mediation.
 The legacy registration remains. Exported concrete events retain topics based on type names and
-existing CAP grouping. Native envelopes, serializer, QoS, quorum settings and publisher behavior
+existing CAP grouping. For assembly-based registrations, native envelopes, serializer, QoS, quorum settings and publisher behavior
 remain unchanged. No arbitrary raw-message ingestion, synthesized headers, additional failure
-handling, schema export or output bindings are registered in CAP.
+handling, schema export or output bindings are registered through those overloads.
+
+The fluent CAP registration supports external RabbitMQ events and contract export. See the [CAP registration guide](../src/Bss.Platform.Events/README.md).
 
 ## Checks
 
