@@ -29,18 +29,7 @@ public class OutputQueuesInitializer(
     {
         var exchange = options.Value.Exchange;
         if (string.IsNullOrWhiteSpace(exchange)) throw new InvalidOperationException("RabbitMQ:Exchange is required for output queues.");
-        channel.ExchangeDeclare(exchange, ExchangeType.Topic, true);
-        foreach (var (queue, routes) in bindings.ResolveQueueBindings())
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            ArgumentException.ThrowIfNullOrWhiteSpace(queue);
-            queuePolicy.Declare(channel, queue);
-            foreach (var route in routes)
-            {
-                ArgumentException.ThrowIfNullOrWhiteSpace(route);
-                channel.QueueBind(queue, exchange, route);
-            }
-        }
+        OutputQueueBindings.Declare(channel, exchange, bindings.ResolveQueueBindings(), queuePolicy, cancellationToken);
 
         return Task.CompletedTask;
     }

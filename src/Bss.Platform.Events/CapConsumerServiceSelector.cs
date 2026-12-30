@@ -23,16 +23,23 @@ public class CapConsumerServiceSelector(IServiceProvider serviceProvider, Assemb
     {
         var namePrefix = provider.GetRequiredService<IOptions<CapOptions>>().Value.TopicNamePrefix;
 
-        return assembly
-               .ExportedTypes
-               .Where(x => this.EventBaseType.IsAssignableFrom(x) && x is { IsInterface: false, IsAbstract: false, ContainsGenericParameters: false })
-               .Select(x => this.CreateExecutorDescriptor(this.GetExecutorType(x), x, namePrefix));
+        return this.GetEventTypes().Select(x => this.CreateExecutorDescriptor(this.GetExecutorType(x), x, namePrefix));
+    }
+
+    protected virtual IEnumerable<Type> GetEventTypes() =>
+        assembly.ExportedTypes
+            .Where(x => this.EventBaseType.IsAssignableFrom(x) && x is { IsInterface: false, IsAbstract: false, ContainsGenericParameters: false });
+
+    protected virtual CapSubscribeAttribute CreateSubscribeAttribute(Type eventType)
+    {
+        var attribute = new CapSubscribeAttribute(eventType.Name);
+        this.SetSubscribeAttribute(attribute);
+        return attribute;
     }
 
     private ConsumerExecutorDescriptor CreateExecutorDescriptor(Type executor, Type @event, string? namePrefix)
     {
-        var subscribeAttribute = new CapSubscribeAttribute(@event.Name);
-        this.SetSubscribeAttribute(subscribeAttribute);
+        var subscribeAttribute = this.CreateSubscribeAttribute(@event);
 
         var methodInfo = executor
                          .GetRuntimeMethods()

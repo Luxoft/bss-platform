@@ -1,3 +1,5 @@
+using DotNetCore.CAP;
+
 using Microsoft.AspNetCore.Http;
 
 namespace Bss.Platform.Events.Models;
@@ -5,6 +7,10 @@ namespace Bss.Platform.Events.Models;
 public class IntegrationEventsOptions
 {
     public string DashboardPath { get; set; } = default!;
+
+    public string GatewayPrefix { get; set; } = string.Empty;
+
+    public Action<CapOptions>? OverrideCapOptions { get; set; }
 
     public int FailedRetryCount { get; set; }
 
