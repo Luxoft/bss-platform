@@ -8,7 +8,8 @@
 | Typed consumer (builder/attributes) | Input topology and input-schema publication |
 | Low-level `IRabbitMqMessageProcessor` consumer | Input topology; no inferred input schemas |
 | Client with output contracts | Output-schema publication and configured destination queues/bindings |
-| CAP/Events | No new topology or schema publication; optional generic processor API only |
+| CAP/Events, assembly-based | No new topology or schema publication; optional generic processor API only |
+| CAP/Events, fluent | Dead-letter topology, external system queues/bindings and schema publication through the CAP connection pool |
 
 Existing registrations remain available. Initializers run sequentially before consuming.
 They use a temporary startup connection and separate channels. Existing raw publishing is unchanged;
@@ -297,7 +298,9 @@ existing CAP grouping. For assembly-based registrations, native envelopes, seria
 remain unchanged. No arbitrary raw-message ingestion, synthesized headers, additional failure
 handling, schema export or output bindings are registered through those overloads.
 
-The fluent CAP registration supports external RabbitMQ events and contract export. See the [CAP registration guide](../src/Bss.Platform.Events/README.md).
+The fluent CAP registration supports external RabbitMQ events and contract export. Its topology follows
+the startup semantics above (five attempts, `RequireBrokerOnStartup`, background retry, declaration errors abort startup),
+but uses channels from the CAP connection pool and CAP connection settings. See the [CAP registration guide](../src/Bss.Platform.Events/README.md).
 
 ## Checks
 

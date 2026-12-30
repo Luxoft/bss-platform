@@ -5,13 +5,11 @@ public class RabbitIntegrationEventsOptions : IntegrationEventsOptions
     public RabbitIntegrationEventsOptions()
     {
         var defaults = Default;
-        DashboardPath = defaults.DashboardPath;
-        FailedRetryCount = defaults.FailedRetryCount;
-        RetentionDays = defaults.RetentionDays;
-        SqlServer = defaults.SqlServer;
-        MessageQueue = defaults.MessageQueue;
-        MessageQueue.Port = 5672;
-        MessageQueue.SchemaExportSettings = new SchemaExportSettings();
+        this.DashboardPath = defaults.DashboardPath;
+        this.FailedRetryCount = defaults.FailedRetryCount;
+        this.RetentionDays = defaults.RetentionDays;
+        this.SqlServer = defaults.SqlServer;
+        this.MessageQueue = defaults.MessageQueue;
     }
 
     /// <summary>
@@ -26,4 +24,11 @@ public class RabbitIntegrationEventsOptions : IntegrationEventsOptions
     /// used only when <see cref="UseFailedEventProcessor" /> is true
     /// </summary>
     public (string ExchangeName, string QueueName) DeadLetterOptions { get; set; } = ("deadletters", "deadletters");
+
+    /// <summary>
+    /// When RabbitMQ is unreachable during startup topology initialization (five connection attempts),
+    /// <c>false</c> (default) lets the host start and retries the topology in the background,
+    /// <c>true</c> aborts the host startup.
+    /// </summary>
+    public bool RequireBrokerOnStartup { get; set; }
 }

@@ -37,7 +37,7 @@ public class ExternalSystemQueueBindingsInitializerTests
     {
         var services = new ServiceCollection();
         services.AddRabbitMqBase();
-        services.AddOptions<RabbitIntegrationEventsOptions>();
+        services.AddSingleton<DotNetCore.CAP.RabbitMQ.IConnectionChannelPool>(new FakeConnectionChannelPool());
         services.AddOptions<ExternalSystemBindingsOptions>().Configure(o => o.SystemBindings = systemBindings);
         if (registerEventTypeProvider)
         {

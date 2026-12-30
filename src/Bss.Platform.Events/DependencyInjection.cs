@@ -14,6 +14,7 @@ using DotNetCore.CAP.Internal;
 using DotNetCore.CAP.Filter;
 using DotNetCore.CAP.Messages;
 using DotNetCore.CAP.Serialization;
+using DotNetCore.CAP.Transport;
 
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Filters;
@@ -59,14 +60,9 @@ public static class DependencyInjection
 
     private static IServiceCollection AddIntegrationEvents(this IServiceCollection services, Action<IntegrationEventsOptions>? setup)
     {
-        services.AddScoped<IIntegrationEventPublisher, IntegrationEventPublisher>()
-            .AddScoped<ICapTransaction>(
-                serviceProvider =>
-                {
-                    var capTransaction = ActivatorUtilities.CreateInstance<SqlServerCapTransaction>(serviceProvider);
-                    capTransaction.DbTransaction = serviceProvider.GetRequiredService<IDbTransaction>();
-                    return capTransaction;
-                })
+        services
+            .AddScoped<IIntegrationEventPublisher, IntegrationEventPublisher>()
+            .AddCapTransaction()
             .AddCap(
                 x =>
                 {
@@ -76,22 +72,8 @@ public static class DependencyInjection
                     x.FailedRetryCount = eventsOptions.FailedRetryCount;
                     x.SucceedMessageExpiredAfter = (int)TimeSpan.FromDays(eventsOptions.RetentionDays).TotalSeconds;
 
-                    x.UseSqlServer(
-                        o =>
-                        {
-                            o.ConnectionString = eventsOptions.SqlServer.ConnectionString;
-                            o.Schema = eventsOptions.SqlServer.Schema;
-                        });
-
-                    x.UseDashboard(o =>
-                    {
-                        o.PathMatch = eventsOptions.DashboardPath;
-                        if (eventsOptions.AuthorizationPredicate is { } authPredicate)
-                        {
-                            o.AllowAnonymousExplicit = false;
-                            o.AuthorizationPolicy = AddDashboardAuthorizationPolicy(services, authPredicate);
-                        }
-                    });
+                    x.UseSqlServer(o => ConfigureSqlServer(o, eventsOptions.SqlServer));
+                    x.UseDashboard(o => ConfigureDashboard(o, eventsOptions, services, pathBase: null));
 
                     if (!eventsOptions.MessageQueue.Enable)
                     {
@@ -100,18 +82,7 @@ public static class DependencyInjection
                     }
 
                     x.DefaultGroupName = eventsOptions.MessageQueue.ExchangeName;
-                    x.UseRabbitMQ(
-                        o =>
-                        {
-                            o.HostName = eventsOptions.MessageQueue.Host;
-                            o.Port = eventsOptions.MessageQueue.Port;
-                            o.VirtualHost = eventsOptions.MessageQueue.VirtualHost;
-                            o.Password = eventsOptions.MessageQueue.Secret;
-                            o.UserName = eventsOptions.MessageQueue.UserName;
-                            o.ExchangeName = eventsOptions.MessageQueue.ExchangeName;
-                            o.BasicQosOptions = new RabbitMQOptions.BasicQos(1);
-                            o.QueueArguments.QueueType = "quorum";
-                        });
+                    x.UseRabbitMQ(o => ConfigureRabbitTransport(o, eventsOptions.MessageQueue));
                 });
 
         return services;
@@ -157,6 +128,7 @@ public static class DependencyInjection
     {
         var typeProvider = new EventTypeProvider<TInputEvent, TOutputEvent>();
         setupEvents.Invoke(typeProvider);
+        typeProvider.Validate();
 
         services
             .AddSingleton<IEventTypeProvider>(typeProvider)
@@ -198,21 +170,41 @@ public static class DependencyInjection
                 {
                     options.QueueName = export.QueueName;
                     options.RoutingKey = export.RoutingKey;
-                    if (!string.IsNullOrWhiteSpace(export.System)) options.SystemName = export.System;
+                    if (!string.IsNullOrWhiteSpace(export.System))
+                    {
+                        options.SystemName = export.System;
+                    }
                 });
                 services.AddSingleton<ICapRabbitInitializer, RabbitExportEventsSchemaInitializer>();
             }
 
-            services.AddHostedService<RabbitInitializersHostedService>();
+            services.AddCapRabbitTopology();
         }
+
         return services;
     }
 
     private static IServiceCollection TryAddLegacyEventPublisher(this IServiceCollection services)
     {
-        services.TryAddScoped<IIntegrationEventPublisher, IntegrationEventPublisher>();
+        services.TryAddScoped<IIntegrationEventPublisher, RoutedIntegrationEventPublisher>();
         return services;
     }
+
+    private static void AddCapRabbitTopology(this IServiceCollection services)
+    {
+        services.AddSingleton<CapRabbitTopology>();
+        services.AddHostedService<RabbitInitializersHostedService>();
+
+        var transport = services.Last(x => x.ServiceType == typeof(ITransport));
+        services.Replace(
+            ServiceDescriptor.Singleton<ITransport>(sp =>
+                new TopologyAwareTransport(CreateInstance<ITransport>(sp, transport), sp.GetRequiredService<CapRabbitTopology>())));
+    }
+
+    private static T CreateInstance<T>(IServiceProvider provider, ServiceDescriptor descriptor) =>
+        (T)(descriptor.ImplementationInstance
+            ?? descriptor.ImplementationFactory?.Invoke(provider)
+            ?? ActivatorUtilities.CreateInstance(provider, descriptor.ImplementationType!));
 
     private static RabbitIntegrationEventsOptions AddRabbitIntegrationEvents(
         this IServiceCollection services,
@@ -223,12 +215,7 @@ public static class DependencyInjection
         services.AddSingleton<IOptions<RabbitIntegrationEventsOptions>>(Options.Create(eventsOptions));
 
         services
-            .AddScoped<ICapTransaction>(serviceProvider =>
-            {
-                var capTransaction = ActivatorUtilities.CreateInstance<SqlServerCapTransaction>(serviceProvider);
-                capTransaction.DbTransaction = serviceProvider.GetRequiredService<IDbTransaction>();
-                return capTransaction;
-            })
+            .AddCapTransaction()
             .AddCap(x =>
             {
                 x.JsonSerializerOptions.PropertyNameCaseInsensitive = true;
@@ -237,23 +224,10 @@ public static class DependencyInjection
 
                 if (!string.IsNullOrEmpty(eventsOptions.SqlServer.ConnectionString))
                 {
-                    x.UseSqlServer(o =>
-                    {
-                        o.ConnectionString = eventsOptions.SqlServer.ConnectionString;
-                        o.Schema = eventsOptions.SqlServer.Schema;
-                    });
+                    x.UseSqlServer(o => ConfigureSqlServer(o, eventsOptions.SqlServer));
                 }
 
-                x.UseDashboard(o =>
-                {
-                    o.PathMatch = eventsOptions.DashboardPath;
-                    o.PathBase = eventsOptions.GatewayPrefix;
-                    if (eventsOptions.AuthorizationPredicate is { } authPredicate)
-                    {
-                        o.AllowAnonymousExplicit = false;
-                        o.AuthorizationPolicy = AddDashboardAuthorizationPolicy(services, authPredicate);
-                    }
-                });
+                x.UseDashboard(o => ConfigureDashboard(o, eventsOptions, services, eventsOptions.GatewayPrefix));
 
                 var rabbitSettings = eventsOptions.MessageQueue;
                 if (rabbitSettings.Enable)
@@ -262,17 +236,7 @@ public static class DependencyInjection
                         ? rabbitSettings.ExchangeName
                         : rabbitSettings.QueueName;
 
-                    x.UseRabbitMQ(o =>
-                    {
-                        o.HostName = rabbitSettings.Host;
-                        o.Port = rabbitSettings.Port;
-                        o.VirtualHost = rabbitSettings.VirtualHost;
-                        o.Password = rabbitSettings.Secret;
-                        o.UserName = rabbitSettings.UserName;
-                        o.ExchangeName = rabbitSettings.ExchangeName;
-                        o.BasicQosOptions = new(1);
-                        o.QueueArguments.QueueType = "quorum";
-                    });
+                    x.UseRabbitMQ(o => ConfigureRabbitTransport(o, rabbitSettings));
                 }
                 else
                 {
@@ -283,6 +247,51 @@ public static class DependencyInjection
             });
 
         return eventsOptions;
+    }
+
+    private static IServiceCollection AddCapTransaction(this IServiceCollection services) =>
+        services.AddScoped<ICapTransaction>(serviceProvider =>
+        {
+            var capTransaction = ActivatorUtilities.CreateInstance<SqlServerCapTransaction>(serviceProvider);
+            capTransaction.DbTransaction = serviceProvider.GetRequiredService<IDbTransaction>();
+            return capTransaction;
+        });
+
+    private static void ConfigureSqlServer(SqlServerOptions options, IntegrationEventsSqlServerOptions settings)
+    {
+        options.ConnectionString = settings.ConnectionString;
+        options.Schema = settings.Schema;
+    }
+
+    private static void ConfigureDashboard(
+        DashboardOptions options,
+        IntegrationEventsOptions eventsOptions,
+        IServiceCollection services,
+        string? pathBase)
+    {
+        options.PathMatch = eventsOptions.DashboardPath;
+        if (pathBase is not null)
+        {
+            options.PathBase = pathBase;
+        }
+
+        if (eventsOptions.AuthorizationPredicate is { } authPredicate)
+        {
+            options.AllowAnonymousExplicit = false;
+            options.AuthorizationPolicy = AddDashboardAuthorizationPolicy(services, authPredicate);
+        }
+    }
+
+    private static void ConfigureRabbitTransport(RabbitMQOptions options, IntegrationEventsMessageQueueOptions settings)
+    {
+        options.HostName = settings.Host;
+        options.Port = settings.Port;
+        options.VirtualHost = settings.VirtualHost;
+        options.Password = settings.Secret;
+        options.UserName = settings.UserName;
+        options.ExchangeName = settings.ExchangeName;
+        options.BasicQosOptions = new RabbitMQOptions.BasicQos(1);
+        options.QueueArguments.QueueType = "quorum";
     }
 
     private static void AddExternalSystemQueueBindings(this IServiceCollection services, string? sectionPath)

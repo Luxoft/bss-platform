@@ -8,7 +8,7 @@ public class IntegrationEventsMessageQueueOptions
 
     public string Host { get; set; } = default!;
 
-    public int Port { get; set; }
+    public int Port { get; set; } = 5672;
 
     public string UserName { get; set; } = default!;
 
@@ -25,7 +25,7 @@ public class IntegrationEventsMessageQueueOptions
     /// to publish a one-time event schema payload during startup,
     /// if null, then that mechanism is disabled
     /// </summary>
-    public SchemaExportSettings? SchemaExportSettings { get; set; }
+    public SchemaExportSettings? SchemaExportSettings { get; set; } = new();
 
     /// <summary>
     /// Provide a path to section satisfied <see cref="ExternalSystemBindingsOptions"/> or configure ExternalSystemBindingsOptions by yourself, <br/>
