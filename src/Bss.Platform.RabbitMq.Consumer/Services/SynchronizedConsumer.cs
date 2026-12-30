@@ -25,23 +25,22 @@ internal class SynchronizedConsumer(
     {
         while (!token.IsCancellationRequested)
         {
-            try
+            if (!await this.TryGetLockAsync(token))
             {
-                if (await this.GetLock(token))
-                {
-                    await messageReader.ReadAsync(channel, token);
-                }
-                else
-                {
-                    await this.CloseConnectionAsync();
-                    await Delay(consumerSettings.Value.InactiveConsumerSleepMilliseconds, token);
-                }
-            }
-            catch (Exception e)
-            {
-                logger.LogError(e, "Consuming error");
                 await this.CloseConnectionAsync();
                 await Delay(consumerSettings.Value.InactiveConsumerSleepMilliseconds, token);
+                continue;
+            }
+
+            try
+            {
+                await messageReader.ReadAsync(channel, token);
+            }
+            catch
+            {
+                // The channel can no longer be trusted: let another instance take over while the caller replaces it.
+                await this.CloseConnectionAsync();
+                throw;
             }
         }
     }
@@ -55,6 +54,21 @@ internal class SynchronizedConsumer(
 
         this.connection?.Close();
         GC.SuppressFinalize(this);
+    }
+
+    protected virtual Task OpenAsync(SqlConnection sqlConnection, CancellationToken token) => sqlConnection.OpenAsync(token);
+
+    private async Task<bool> TryGetLockAsync(CancellationToken token)
+    {
+        try
+        {
+            return await this.GetLock(token);
+        }
+        catch (Exception e) when (!token.IsCancellationRequested)
+        {
+            logger.LogError(e, "Failed to obtain the consumer lock");
+            return false;
+        }
     }
 
     private async Task<bool> GetLock(CancellationToken token)
@@ -81,22 +95,27 @@ internal class SynchronizedConsumer(
         await this.CloseConnectionAsync();
 
         this.connection = new SqlConnection(connectionStringProvider.ConnectionString);
-        await this.connection.OpenAsync(token);
+        await this.OpenAsync(this.connection, token);
     }
 
     private async Task CloseConnectionAsync()
     {
+        this.lockObtainedDate = null;
         try
         {
             if (this.connection is not null)
             {
                 lockService.TryReleaseLock(this.connection);
-                await this.connection!.CloseAsync();
+                await this.connection.CloseAsync();
             }
         }
         catch (Exception e)
         {
             logger.LogError(e, "Failed to close connection");
+        }
+        finally
+        {
+            this.connection = null;
         }
     }
 

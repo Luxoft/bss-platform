@@ -14,6 +14,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 using RabbitMQ.Client;
+using RabbitMQ.Client.Exceptions;
 
 using Xunit;
 
@@ -158,6 +159,48 @@ public class InitializationTests
         using var provider = services.BuildServiceProvider();
         await Assert.ThrowsAsync<InvalidOperationException>(() => provider.GetRequiredService<IHostedService>().StartAsync(default));
         Assert.Equal(new[] { 0 }, calls);
+    }
+
+    [Theory]
+    [InlineData(404, true)]
+    [InlineData(320, true)]
+    [InlineData(541, true)]
+    [InlineData(403, false)]
+    [InlineData(406, false)]
+    public async Task Broker_that_is_not_ready_is_retried_but_rejected_topology_is_not(int code, bool retried)
+    {
+        // Arrange
+        var (model, _) = RecordingProxy<IModel>.Create();
+        var (connection, proxy) = RecordingProxy<IConnection>.Create();
+        proxy.Handler = (method, _) => method.Name == nameof(IConnection.CreateModel) ? model : null;
+        var error = new OperationInterruptedException(new ShutdownEventArgs(ShutdownInitiator.Peer, (ushort)code, "broker"));
+        var initializer = new FailingOnceInitializer(error);
+        using var service = new RabbitMqInitializationService(new FakeClient(connection), [initializer], Options.Create(new RabbitMqSettings()));
+
+        // Act
+        var startup = await Record.ExceptionAsync(() => service.StartAsync(default));
+        await service.EnsureInitializedAsync(default);
+
+        // Assert
+        if (retried)
+        {
+            Assert.Same(error, Assert.IsType<RabbitMqStartupConnectionException>(startup).InnerException);
+            Assert.False(await service.WaitForStartupAsync(default));
+        }
+        else
+        {
+            Assert.Same(error, startup);
+        }
+
+        Assert.Equal(2, initializer.Attempts);
+    }
+
+    private sealed class FailingOnceInitializer(Exception error) : IRabbitInitializer
+    {
+        public int Attempts { get; private set; }
+
+        public Task InitializeAsync(IModel channel, CancellationToken cancellationToken) =>
+            ++this.Attempts == 1 ? Task.FromException(error) : Task.CompletedTask;
     }
 
     [Fact]

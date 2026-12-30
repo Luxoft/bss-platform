@@ -3,15 +3,19 @@ using System.Reflection;
 
 using Bss.Platform.Events.Abstractions;
 using Bss.Platform.Events.Interfaces;
+using Bss.Platform.Events.Internal;
 using Bss.Platform.Events.Models;
 using Bss.Platform.Events.Publishers;
 
 using DotNetCore.CAP;
 using DotNetCore.CAP.Internal;
+using DotNetCore.CAP.Persistence;
+using DotNetCore.CAP.SqlServer;
 
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using Savorboard.CAP.InMemoryMessageQueue;
 
@@ -105,7 +109,11 @@ public static class DependencyInjection
                         });
                 });
 
-        return services;
+        return services
+            .AddSingleton<SqlServerStorageInitializer>()
+            .Replace(
+                ServiceDescriptor.Singleton<IStorageInitializer>(
+                    x => ActivatorUtilities.CreateInstance<RetryingStorageInitializer>(x, x.GetRequiredService<SqlServerStorageInitializer>())));
     }
 
     private static string AddDashboardAuthorizationPolicy(IServiceCollection services, Func<HttpContext, Task<bool>> authPredicate)
