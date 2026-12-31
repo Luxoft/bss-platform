@@ -23,7 +23,7 @@ jobs:
 
       - name: Build
         working-directory: ./src
-        run: dotnet build ./Bss.Platform.sln --no-restore
+        run: dotnet build ./Bss.Platform.slnx --no-restore
 
       - name: Run unit tests
         working-directory: ./src

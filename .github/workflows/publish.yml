@@ -27,7 +27,7 @@ jobs:
 
       - name: Build & pack
         working-directory: ./src
-        run: dotnet pack Bss.Platform.sln --no-restore /p:PackageVersion=${{ github.event.release.tag_name }} /p:InformationalVersion=${{ github.sha }} -c Release -o out
+        run: dotnet pack Bss.Platform.slnx --no-restore /p:PackageVersion=${{ github.event.release.tag_name }} /p:InformationalVersion=${{ github.sha }} -c Release -o out
 
       - name: NuGet login (OIDC)
         uses: NuGet/login@v1
