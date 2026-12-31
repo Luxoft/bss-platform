@@ -1,0 +1,42 @@
+<Solution>
+  <Folder Name="/Api/">
+    <Project Path="Bss.Platform.Api.Documentation/Bss.Platform.Api.Documentation.csproj" />
+    <Project Path="Bss.Platform.Api.Middlewares/Bss.Platform.Api.Middlewares.csproj" />
+  </Folder>
+  <Folder Name="/Events/">
+    <Project Path="Bss.Platform.Events.Abstractions/Bss.Platform.Events.Abstractions.csproj" />
+    <Project Path="Bss.Platform.Events/Bss.Platform.Events.csproj" />
+  </Folder>
+  <Folder Name="/Kubernetes/">
+    <Project Path="Bss.Platform.Kubernetes/Bss.Platform.Kubernetes.csproj" />
+  </Folder>
+  <Folder Name="/Logging/">
+    <Project Path="Bss.Platform.Logging/Bss.Platform.Logging.csproj" />
+  </Folder>
+  <Folder Name="/Mediation/">
+    <Project Path="Bss.Platform.Mediation.Abstractions/Bss.Platform.Mediation.Abstractions.csproj" />
+    <Project Path="Bss.Platform.Mediation/Bss.Platform.Mediation.csproj" />
+  </Folder>
+  <Folder Name="/NHibernate/">
+    <Project Path="Bss.Platform.NHibernate.UnitTesting/Bss.Platform.NHibernate.UnitTesting.csproj" />
+  </Folder>
+  <Folder Name="/Notifications/">
+    <Project Path="Bss.Platform.Notifications.Audit/Bss.Platform.Notifications.Audit.csproj" />
+    <Project Path="Bss.Platform.Notifications/Bss.Platform.Notifications.csproj" />
+  </Folder>
+  <Folder Name="/RabbitMq/">
+    <Project Path="Bss.Platform.RabbitMq.Base/Bss.Platform.RabbitMq.Base.csproj" />
+    <Project Path="Bss.Platform.RabbitMq.Consumer/Bss.Platform.RabbitMq.Consumer.csproj" />
+    <Project Path="Bss.Platform.RabbitMq.JsonSchemaGenerator/Bss.Platform.RabbitMq.JsonSchemaGenerator.csproj" />
+    <Project Path="Bss.Platform.RabbitMq.Schemas/Bss.Platform.RabbitMq.Schemas.csproj" />
+    <Project Path="Bss.Platform.RabbitMq/Bss.Platform.RabbitMq.csproj" />
+  </Folder>
+  <Folder Name="/Tests/">
+    <Project Path="Tests.Unit/Tests.Unit.csproj" />
+  </Folder>
+  <Folder Name="/__Solution Items/">
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Packages.props" />
+    <File Path="__SolutionItems/CommonAssemblyInfo.cs" />
+  </Folder>
+</Solution>
