@@ -5,9 +5,9 @@
   <ItemGroup>
     <PackageVersion Include="AspNetCore.HealthChecks.SqlServer" Version="9.0.0" />
     <PackageVersion Include="Dapper" Version="2.1.35" />
-    <PackageVersion Include="DotNetCore.CAP.Dashboard" Version="8.2.0" />
-    <PackageVersion Include="DotNetCore.CAP.RabbitMQ" Version="8.2.0" />
-    <PackageVersion Include="DotNetCore.CAP.SqlServer" Version="8.2.0" />
+    <PackageVersion Include="DotNetCore.CAP.Dashboard" Version="8.3.2" />
+    <PackageVersion Include="DotNetCore.CAP.RabbitMQ" Version="8.3.2" />
+    <PackageVersion Include="DotNetCore.CAP.SqlServer" Version="8.3.2" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="9.0.12" />
     <PackageVersion Include="Microsoft.SqlServer.SqlManagementObjects" Version="172.52.0" />
     <PackageVersion Include="NJsonSchema" Version="11.5.1" />

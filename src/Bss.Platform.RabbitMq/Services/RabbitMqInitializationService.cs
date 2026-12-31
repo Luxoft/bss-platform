@@ -3,9 +3,11 @@ using Bss.Platform.RabbitMq.Interfaces;
 using Bss.Platform.RabbitMq.Settings;
 
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using RabbitMQ.Client;
+using RabbitMQ.Client.Exceptions;
 
 namespace Bss.Platform.RabbitMq.Services;
 
@@ -14,7 +16,8 @@ public class RabbitMqInitializationService(
     IRabbitMqClient client,
     IEnumerable<IRabbitInitializer> initializers,
     IOptions<RabbitMqSettings> options,
-    IHostApplicationLifetime? applicationLifetime = null) : IDisposable
+    IHostApplicationLifetime? applicationLifetime = null,
+    ILogger<RabbitMqInitializationService>? logger = null) : IDisposable
 {
     private const int ConnectionRetries = 4; // Five attempts including the first connection.
     private readonly object sync = new();
@@ -73,7 +76,7 @@ public class RabbitMqInitializationService(
         }
     }
 
-    /// <summary>Waits for topology initialization, retrying when the broker cannot be reached.</summary>
+    /// <summary>Waits for topology initialization, retrying while the broker is unreachable or not ready.</summary>
     public async Task WaitForInitializationAsync(CancellationToken cancellationToken)
     {
         while (true)
@@ -83,8 +86,9 @@ public class RabbitMqInitializationService(
                 await this.EnsureInitializedAsync(cancellationToken);
                 return;
             }
-            catch (RabbitMqStartupConnectionException)
+            catch (RabbitMqStartupConnectionException e)
             {
+                logger?.LogWarning(e, "RabbitMQ topology initialization failed and will be retried");
                 await Task.Delay(TimeSpan.FromSeconds(5), cancellationToken);
             }
         }
@@ -116,6 +120,10 @@ public class RabbitMqInitializationService(
                 await initializer.ExecuteAsync(CreateChannelAsync, cancellationToken);
             }
         }
+        catch (Exception e) when (IsBrokerNotReady(e))
+        {
+            throw new RabbitMqStartupConnectionException(e);
+        }
         finally
         {
             connection?.Dispose();
@@ -128,6 +136,19 @@ public class RabbitMqInitializationService(
             return connection.CreateModel();
         }
     }
+
+    /// <summary>
+    /// A restarting cluster can accept connections while its queues are still unavailable (404, 541) or drop them again.
+    /// Refused access and conflicting declarations need a configuration change, so they still fail.
+    /// </summary>
+    private static bool IsBrokerNotReady(Exception exception) =>
+        exception is TimeoutException or BrokerUnreachableException
+            or OperationInterruptedException
+        {
+            ShutdownReason: null
+                    or { Initiator: ShutdownInitiator.Library }
+                    or { ReplyCode: Constants.NotFound or Constants.ConnectionForced or Constants.InternalError }
+        };
 
     public async Task StopAsync(CancellationToken cancellationToken)
     {

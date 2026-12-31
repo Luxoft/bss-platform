@@ -94,8 +94,14 @@ and starts reading once it can connect. Failed background batches are five secon
 Each batch for the consumer connection uses `ConnectionAttemptCount`. With `true`, the
 initialization connection failure aborts startup.
 
-Configuration validation for mandatory topology still runs at startup. Errors during mandatory
-topology declaration abort startup in both modes and stop later initializers. The flag is checked
+A broker that accepts the connection but is not ready is treated the same way: timeouts, dropped
+connections and the replies 404 (for example, a queue on a cluster node that is down), 320 and 541.
+A 404 caused by wrong configuration is therefore also retried; look for repeated
+"RabbitMQ topology initialization failed" warnings.
+
+Configuration validation for mandatory topology still runs at startup. Other errors during mandatory
+topology declaration, such as refused access (403) or a conflicting declaration (406), abort startup
+in both modes and stop later initializers. The flag is checked
 by the startup host, outside the initializer loop; it does not control runtime publication errors.
 Platform schema export logs and suppresses its own errors, including invalid schema configuration,
 and permits later initializers to run. Explicit publication reports initialization errors to the caller.
@@ -105,6 +111,16 @@ The attempt continues until it succeeds, fails or the application stops. Success
 is reused. A later explicit initialization or publish call can retry failed topology setup.
 Custom initializers should tolerate being rerun after partial success. The consumer shares
 these initialization attempts with publishers.
+
+## Losing RabbitMQ while consuming
+
+The consumer recovers without restarting the application, in both consumer modes. When reading or
+acknowledging fails, it logs an error, waits five seconds, opens a new channel (and a new connection
+if the old one is closed), declares the consumer topology again and continues. It retries until it
+succeeds or the application stops, regardless of `RequireBrokerOnStartup`. A single active consumer
+releases its lock first, so another instance can take over.
+
+Unacknowledged messages are delivered again, so handlers must tolerate duplicates.
 
 ## Checked event publisher
 
@@ -296,6 +312,21 @@ The legacy registration remains. Exported concrete events retain topics based on
 existing CAP grouping. Native envelopes, serializer, QoS, quorum settings and publisher behavior
 remain unchanged. No arbitrary raw-message ingestion, synthesized headers, additional failure
 handling, schema export or output bindings are registered in CAP.
+
+## CAP storage
+
+If SQL Server is unavailable at startup, CAP starts anyway and the platform keeps retrying the
+creation of its tables every five seconds. Publishing fails until the database is back. The log
+contains "CAP storage is unavailable" and later "CAP storage is available again".
+
+A message received while SQL Server is unavailable is kept unacknowledged and stored again every five
+seconds. CAP alone would reject it, and RabbitMQ 4 drops a message from a quorum queue after 20
+rejections. The queue does not advance until the message is stored. If the outage outlasts the
+broker's acknowledgement timeout, the message is delivered again, so handlers must tolerate duplicates.
+
+Lost connections, including application restarts, still count towards that limit. CAP queues have no
+dead-letter exchange, so configure one, or a higher `delivery-limit`, with a broker policy. Do not add
+queue arguments: declaring an existing queue with different arguments fails.
 
 ## Checks
 
